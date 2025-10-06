@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Multi-Agent Summarizer</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&display=swap" rel="stylesheet">
+    <style>
+      body { font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, "Apple Color Emoji", "Segoe UI Emoji"; margin: 0; background: #0b1020; color: #e8eaf1; }
+      .container { max-width: 880px; margin: 40px auto; padding: 24px; background: #121735; border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,0.25); }
+      h1 { margin: 0 0 16px; font-size: 24px; }
+      p { margin: 0 0 24px; color: #9aa3b2; }
+      .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+      input[type="text"] { flex: 1; min-width: 300px; padding: 12px 14px; border-radius: 8px; border: 1px solid #2a3359; background: #0f1430; color: #e8eaf1; }
+      button { padding: 12px 16px; border-radius: 8px; border: 1px solid #3652f6; background: #3b5bfd; color: white; cursor: pointer; font-weight: 600; }
+      button:disabled { opacity: 0.6; cursor: not-allowed; }
+      .checkbox-container { display: flex; align-items: center; gap: 8px; }
+      input[type="checkbox"] { width: 16px; height: 16px; }
+      .sources { margin-top: 20px; }
+      .summary { margin-top: 16px; white-space: pre-wrap; background: #0f1430; border: 1px solid #2a3359; padding: 12px 14px; border-radius: 8px; min-height: 160px; }
+      .hint { font-size: 12px; color: #8a92a6; margin-top: 8px; }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    <script>
+      const { useState } = React;
+      function App() {
+        const [urlInput, setUrlInput] = useState("");
+        const [useDeepSeek, setUseDeepSeek] = useState(false);
+        const [loading, setLoading] = useState(false);
+        const [summary, setSummary] = useState("");
+        const [sources, setSources] = useState([]);
+        const [error, setError] = useState("");
+
+        async function handleSummarize() {
+          setError("");
+          setSummary("");
+          setSources([]);
+          const urls = urlInput.split(/\s+/).map(s => s.trim()).filter(Boolean);
+          if (urls.length === 0) {
+            setError("请输入至少一个URL（可用空格分隔多个）");
+            return;
+          }
+          setLoading(true);
+          try {
+            const res = await fetch("http://127.0.0.1:8000/summarize", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ 
+                urls, 
+                max_sentences: 6, 
+                use_deepseek: useDeepSeek 
+              }),
+            });
+            if (!res.ok) {
+              throw new Error("请求失败: " + res.status);
+            }
+            const data = await res.json();
+            setSummary(data.summary || "");
+            setSources(Array.isArray(data.sources) ? data.sources : []);
+          } catch (e) {
+            setError(e.message || String(e));
+          } finally {
+            setLoading(false);
+          }
+        }
+
+        return (
+          React.createElement("div", { className: "container" },
+            React.createElement("h1", null, "Multi-Agent Summarizer"),
+            React.createElement("p", null, "输入一个或多个URL（空格分隔），点击检索并生成总结。"),
+            React.createElement("div", { className: "row" },
+              React.createElement("input", {
+                type: "text",
+                placeholder: "例如: https://example.com https://www.python.org",
+                value: urlInput,
+                onChange: (e) => setUrlInput(e.target.value)
+              }),
+              React.createElement("button", { onClick: handleSummarize, disabled: loading }, loading ? "检索中…" : "检索")
+            ),
+            React.createElement("div", { className: "row" },
+              React.createElement("div", { className: "checkbox-container" },
+                React.createElement("input", {
+                  type: "checkbox",
+                  id: "deepseek",
+                  checked: useDeepSeek,
+                  onChange: (e) => setUseDeepSeek(e.target.checked)
+                }),
+                React.createElement("label", { htmlFor: "deepseek" }, "使用 DeepSeek AI 总结")
+              )
+            ),
+            error && React.createElement("div", { className: "hint" }, error),
+            React.createElement("div", { className: "sources" },
+              sources.length > 0 && React.createElement("div", null,
+                React.createElement("div", { className: "hint" }, "数据源:"),
+                React.createElement("ul", null, sources.map((s, i) => React.createElement("li", { key: i }, React.createElement("a", { href: s, target: "_blank", rel: "noreferrer" }, s))))
+              )
+            ),
+            React.createElement("div", { className: "summary" }, summary || (loading ? "正在生成总结..." : ""))
+          )
+        );
+      }
+
+      const root = ReactDOM.createRoot(document.getElementById('root'));
+      root.render(React.createElement(App));
+    </script>
+  </body>
+</html>
+
